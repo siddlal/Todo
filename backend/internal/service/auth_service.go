@@ -3,8 +3,11 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/siddlal/Todo/backend/internal/config"
+	"golang.org/x/tools/go/analysis/passes/nilfunc"
 )
 
 type AuthService struct {
@@ -85,6 +88,48 @@ func (s *AuthService) ExchangeCodeForToken(ctx context.Context, code string) (*m
 	return user, accessToken, refreshToken, nil
 }
 
-// GenerateAccessToken creates a short lived JWT (15 minutes
+// GenerateAccessToken creates a short lived JWT (15 minutes)
+
+func (s *AuthService) GenerateAccessToken(userID string) (string, error){
+	claims := jwt.MapClaims{
+		"user_id": userID,
+		"exp" : time.Now().Add(15 * time.Minute).Unix(),
+		"type": "access",
+
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(s.jwtSecret)
+}
+
+// ValidateToken verifies JWT and returns userID
+func (s *AuthService) ValidateToken(tokenString string, tokenType string) (string, string) {
+	token, err := jwt.Parse(tokenString, func(token *jwt.Token)(interface{}, error){
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method")
+		}
+
+		return s.jwtSecret, nil
+
+	})
+	if err != nil {
+		return "", err
+	}
+	Claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok || token.Valid {
+		return "", fmt.Errorf("invalid Token")
+
+	}
+	if claims["type"] != tokenType {
+		return "", fmt.Errorf("wrong token type")
+	}
+
+	userID, ok := claims["user_id"].(string)
+
+	if !ok {
+		return "", fmt.Errorf("invalid user_id in token")
+	}
+
+	return userId, nil
+}
 
 
